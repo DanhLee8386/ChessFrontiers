@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+}
+
+@keyframes auraPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.75));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(250, 204, 21, 1));
+  }
+}
+
+.king-aura-glow {
+  animation: auraPulse 2.4s ease-in-out infinite;
+}

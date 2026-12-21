@@ -1,19 +1,29 @@
-import Fastify from 'fastify';
-import { RULESET_VERSION } from '@skillchess/engine';
-
-const server = Fastify({ logger: true });
-
-server.get('/health', async () => {
-  return { status: 'ok', rulesetVersion: RULESET_VERSION };
-});
+import { buildServer } from './app.js';
 
 const start = async () => {
+  const port = Number(process.env.PORT ?? 8080);
+  const { fastify } = await buildServer({ logger: true });
+
+  const shutdown = async (signal: string) => {
+    fastify.log.info({ signal }, 'Received shutdown signal, closing server...');
+    try {
+      await fastify.close();
+      process.exit(0);
+    } catch (err) {
+      fastify.log.error(err, 'Error during graceful shutdown');
+      process.exit(1);
+    }
+  };
+
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+
   try {
-    await server.listen({ port: 8080, host: '0.0.0.0' });
+    await fastify.listen({ port, host: '0.0.0.0' });
   } catch (err) {
-    server.log.error(err);
+    fastify.log.error(err);
     process.exit(1);
   }
 };
 
-start();
+void start();

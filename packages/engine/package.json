@@ -13,6 +13,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "lint": "eslint src tests",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
