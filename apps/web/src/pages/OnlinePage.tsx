@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Color, PieceType, PromoPieceType } from '@skillchess/engine';
+import { Color, isInCheck, PieceType, PromoPieceType } from '@skillchess/engine';
 import { getSkillMetadata } from '@skillchess/skill-data';
 import {
+  AlertTriangle,
   Check,
   Clock,
   Copy,
@@ -11,12 +12,15 @@ import {
   Flag,
   Handshake,
   Loader2,
+  Sparkles,
   Swords,
   Trophy,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { ChessBoard } from '../components/ChessBoard.js';
+import { MatchLayout } from '../components/MatchLayout.js';
+import { MatchSkillPanel, MatchSkillsModal } from '../components/MatchSkillInspector.js';
 import { PieceSvg } from '../components/PieceSvg.js';
 import { TRANSLATIONS } from '../i18n/translations.js';
 import { useLoadoutStore } from '../stores/loadoutStore.js';
@@ -42,6 +46,7 @@ export function OnlinePage() {
   const [joinCode, setJoinCode] = useState('');
   const [preferredColor, setPreferredColor] = useState<'w' | 'b' | 'random'>('random');
   const [copied, setCopied] = useState(false);
+  const [skillsModalOpen, setSkillsModalOpen] = useState(false);
 
   useEffect(() => {
     online.connect();
@@ -332,29 +337,58 @@ export function OnlinePage() {
   const flipped = online.myColor === 'b';
   const topColor: Color = flipped ? 'w' : 'b';
   const bottomColor: Color = flipped ? 'b' : 'w';
+  const activeCheck = online.phase === 'playing' && isInCheck(online.state, online.state.turn);
 
   const renderBar = (color: Color) => {
     const isActive = online.phase === 'playing' && online.state!.turn === color;
-    const label =
-      color === online.myColor
-        ? `${online.displayName} (${color === 'w' ? t.whiteShort : t.blackShort})`
-        : `${online.opponent?.displayName ?? 'Opponent'} (${color === 'w' ? t.whiteShort : t.blackShort})`;
+    const isMe = color === online.myColor;
+    const label = isMe
+      ? `${online.displayName} (${color === 'w' ? t.whiteShort : t.blackShort})`
+      : `${online.opponent?.displayName ?? 'Opponent'} (${color === 'w' ? t.whiteShort : t.blackShort})`;
 
     return (
       <div
-        className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 ${
+        className={`flex h-10 items-center justify-between gap-2 rounded-lg border px-3 ${
           isActive ? 'border-amber-400/70 bg-amber-500/10' : 'border-slate-800 bg-slate-900/70'
         }`}
       >
-        <span className="text-sm font-bold text-white">{label}</span>
-        <div className="flex items-center gap-2 font-mono">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={`h-3 w-3 shrink-0 rounded-full border ${
+              color === 'w' ? 'border-slate-400 bg-slate-100' : 'border-slate-400 bg-slate-800'
+            }`}
+          />
+          <span className="truncate text-sm font-bold text-white">{label}</span>
+          {isActive && activeCheck && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-bold text-rose-300">
+              <AlertTriangle className="h-3 w-3" />
+              {t.inCheck}
+            </span>
+          )}
+          {!isMe && online.opponentInvisibleCount > 0 && online.phase === 'playing' && (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded bg-violet-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-violet-200"
+              title={t.invisibleAlert}
+            >
+              <EyeOff className="h-3 w-3" />
+              <span className="hidden sm:inline">{t.stealthActiveLabel}</span>
+            </span>
+          )}
+          {!isMe && online.opponentDisconnected && online.phase === 'playing' && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200">
+              <WifiOff className="h-3 w-3" />
+              60s
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2 font-mono">
           {isActive && (
-            <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-200">
+            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-200">
               {Math.ceil(online.moveClockMs / 1000)}s
             </span>
           )}
           <span
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-base font-bold ${
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-sm font-bold ${
               isActive ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
             }`}
           >
@@ -366,48 +400,49 @@ export function OnlinePage() {
     );
   };
 
+  // Group history into pairs (White + Black)
+  const movePairs: { moveNum: number; w?: string; b?: string }[] = [];
+  for (let i = 0; i < online.history.length; i += 2) {
+    movePairs.push({
+      moveNum: i / 2 + 1,
+      w: online.history[i]?.notation,
+      b: online.history[i + 1]?.notation,
+    });
+  }
+
   return (
-    <div className="mx-auto max-w-6xl px-3 py-4 sm:px-4">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,580px)_1fr]">
-        <div className="flex flex-col gap-2.5">
-          {renderBar(topColor)}
-
-          {online.opponentInvisibleCount > 0 && online.phase === 'playing' && (
-            <div className="flex items-center gap-2 rounded-lg border border-violet-500/40 bg-violet-950/50 px-3 py-2 text-xs font-semibold text-violet-200">
-              <EyeOff className="h-4 w-4 text-violet-300" />
-              {t.invisibleAlert}
-            </div>
-          )}
-
-          {online.opponentDisconnected && online.phase === 'playing' && (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-950/50 px-3 py-2 text-xs font-semibold text-amber-200">
-              {lang === 'vi'
-                ? 'Đối thủ bị mất kết nối (có 60 giây để vào lại)...'
-                : 'Opponent disconnected (60s grace period)...'}
-            </div>
-          )}
-
-          <ChessBoard
-            override={{
-              state: online.state,
-              selectedSq: online.selectedSq,
-              legalFromSelected: online.legalFromSelected,
-              lastMove: online.lastMove,
-              flipped,
-              onSelectSquare: online.selectSquare,
-              alreadySanitized: true,
-            }}
-          />
-
-          {renderBar(bottomColor)}
-        </div>
-
-        <div className="flex flex-col gap-4">
+    <MatchLayout
+      leftPanel={
+        <MatchSkillPanel
+          state={online.state}
+          viewerColor={online.myColor}
+          opponentInvisibleCount={online.opponentInvisibleCount}
+          onOpenCompare={() => setSkillsModalOpen(true)}
+        />
+      }
+      topBar={renderBar(topColor)}
+      board={
+        <ChessBoard
+          fitParent
+          override={{
+            state: online.state,
+            selectedSq: online.selectedSq,
+            legalFromSelected: online.legalFromSelected,
+            lastMove: online.lastMove,
+            flipped,
+            onSelectSquare: online.selectSquare,
+            alreadySanitized: true,
+          }}
+        />
+      }
+      bottomBar={renderBar(bottomColor)}
+      rightPanel={
+        <>
           {online.result && (
-            <div className="rounded-2xl border border-amber-400/60 bg-gradient-to-br from-amber-500/20 to-slate-900 p-5">
+            <div className="shrink-0 rounded-xl border border-amber-400/60 bg-gradient-to-br from-amber-500/20 to-slate-900 p-3.5">
               <div className="flex items-center gap-2 text-amber-300">
-                <Trophy className="h-6 w-6" />
-                <h2 className="text-xl font-extrabold">
+                <Trophy className="h-5 w-5 shrink-0" />
+                <h2 className="text-base font-extrabold">
                   {online.result.winner === 'draw'
                     ? t.resultDraw
                     : online.result.winner === online.myColor
@@ -433,7 +468,7 @@ export function OnlinePage() {
               <button
                 type="button"
                 onClick={online.leaveFinishedGame}
-                className="mt-4 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                className="mt-3 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
               >
                 {lang === 'vi' ? 'Về sảnh phòng riêng' : 'Back to Lobby'}
               </button>
@@ -441,7 +476,7 @@ export function OnlinePage() {
           )}
 
           {online.drawOfferedBy && online.drawOfferedBy !== online.myColor && online.phase === 'playing' && (
-            <div className="rounded-xl border border-sky-500/50 bg-sky-950/50 p-3.5 text-xs">
+            <div className="shrink-0 rounded-xl border border-sky-500/50 bg-sky-950/50 p-3 text-xs">
               <p className="font-semibold text-sky-200">
                 {lang === 'vi' ? 'Đối thủ đề nghị hòa ván đấu.' : 'Opponent offered a draw.'}
               </p>
@@ -449,14 +484,14 @@ export function OnlinePage() {
                 <button
                   type="button"
                   onClick={() => online.respondDraw(true)}
-                  className="rounded-lg bg-sky-500 px-3 py-1.5 font-bold text-slate-950"
+                  className="rounded-lg bg-sky-500 px-3 py-1 font-bold text-slate-950"
                 >
                   {lang === 'vi' ? 'Đồng ý' : 'Accept'}
                 </button>
                 <button
                   type="button"
                   onClick={() => online.respondDraw(false)}
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-slate-300"
+                  className="rounded-lg border border-slate-700 px-3 py-1 text-slate-300"
                 >
                   {lang === 'vi' ? 'Từ chối' : 'Decline'}
                 </button>
@@ -464,115 +499,142 @@ export function OnlinePage() {
             </div>
           )}
 
-          {online.phase === 'playing' && (
-            <div className="flex gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <div className="shrink-0 rounded-xl border border-slate-800 bg-slate-900/75 p-2.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={online.offerDraw}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-sky-400"
+                onClick={() => setSkillsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 lg:hidden"
               >
-                <Handshake className="h-3.5 w-3.5" />
-                {t.draw}
+                <Sparkles className="h-3.5 w-3.5" />
+                {t.viewSkillsBtn}
               </button>
-              <button
-                type="button"
-                onClick={online.resign}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-900/50"
-              >
-                <Flag className="h-3.5 w-3.5" />
-                {t.resign}
-              </button>
+              {online.phase === 'playing' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={online.offerDraw}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-sky-400"
+                  >
+                    <Handshake className="h-3.5 w-3.5" />
+                    {t.draw}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={online.resign}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-900/50"
+                  >
+                    <Flag className="h-3.5 w-3.5" />
+                    {t.resign}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Move History (internal scroll only) */}
+          <div className="flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 lg:min-h-0">
+            <h3 className="mb-1.5 shrink-0 text-xs font-bold uppercase tracking-wider text-slate-400">
+              {t.moveHistory}
+            </h3>
+            {movePairs.length === 0 ? (
+              <p className="text-xs text-slate-500">{t.noMovesYet}</p>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto pr-1 font-mono text-xs">
+                {movePairs.map((pair) => (
+                  <div
+                    key={pair.moveNum}
+                    className="grid grid-cols-[2.1rem_1fr_1fr] items-center rounded px-1.5 py-0.5 odd:bg-slate-950/40"
+                  >
+                    <span className="text-slate-500">{pair.moveNum}.</span>
+                    <span className="text-slate-100">{pair.w ?? ''}</span>
+                    <span className="text-slate-300">{pair.b ?? ''}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      }
+      modals={
+        <>
+          <MatchSkillsModal
+            open={skillsModalOpen}
+            onClose={() => setSkillsModalOpen(false)}
+            state={online.state}
+            viewerColor={online.myColor}
+            opponentInvisibleCount={online.opponentInvisibleCount}
+          />
+
+          {/* Online Promotion Modal */}
+          {online.pendingPromotion && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5">
+                <h3 className="mb-4 text-center text-base font-bold text-amber-200">
+                  {t.promotionTitle}
+                </h3>
+                <div className="grid grid-cols-4 gap-2">
+                  {PROMOS.map((pt) => (
+                    <button
+                      key={pt}
+                      type="button"
+                      onClick={() => online.confirmPromotion(pt)}
+                      className="flex flex-col items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 p-3 hover:border-amber-400"
+                    >
+                      <PieceSvg type={pt} color={online.myColor!} className="h-10 w-10" />
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={online.cancelPromotion}
+                  className="mt-4 w-full rounded-lg border border-slate-700 py-2 text-xs text-slate-400"
+                >
+                  {t.cancel}
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Move History */}
-          <div className="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-              {t.moveHistory}
-            </h3>
-            <div className="max-h-64 overflow-y-auto font-mono text-xs">
-              {online.history.length === 0 ? (
-                <p className="text-slate-500">{t.noMovesYet}</p>
-              ) : (
-                online.history.map((h) => (
-                  <div key={h.ply} className="flex gap-2 px-1 py-0.5 odd:bg-slate-950/40">
-                    <span className="w-8 text-slate-500">{h.ply}.</span>
-                    <span className="text-slate-200">{h.notation}</span>
-                  </div>
-                ))
-              )}
+          {/* Online Crown Modal */}
+          {online.pendingCrown && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-2xl border border-amber-500/50 bg-slate-900 p-6">
+                <div className="mb-3 flex items-center gap-2 text-amber-300">
+                  <Crown className="h-6 w-6" />
+                  <h3 className="text-lg font-bold">{t.crownTitle}</h3>
+                </div>
+                <p className="mb-5 text-sm text-slate-300">{t.crownDesc}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => online.confirmCrown(true)}
+                    className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950"
+                  >
+                    {t.crownConfirm}
+                  </button>
+                  {online.pendingCrown.normalCapture && (
+                    <button
+                      type="button"
+                      onClick={() => online.confirmCrown(false)}
+                      className="flex-1 rounded-xl border border-slate-600 bg-slate-800 px-4 py-2.5 text-sm text-slate-200"
+                    >
+                      {t.crownNormalCapture}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={online.cancelCrown}
+                    className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-400"
+                  >
+                    {t.cancel}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Online Promotion Modal */}
-      {online.pendingPromotion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5">
-            <h3 className="mb-4 text-center text-base font-bold text-amber-200">
-              {t.promotionTitle}
-            </h3>
-            <div className="grid grid-cols-4 gap-2">
-              {PROMOS.map((pt) => (
-                <button
-                  key={pt}
-                  type="button"
-                  onClick={() => online.confirmPromotion(pt)}
-                  className="flex flex-col items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 p-3 hover:border-amber-400"
-                >
-                  <PieceSvg type={pt} color={online.myColor!} className="h-10 w-10" />
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={online.cancelPromotion}
-              className="mt-4 w-full rounded-lg border border-slate-700 py-2 text-xs text-slate-400"
-            >
-              {t.cancel}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Online Crown Modal */}
-      {online.pendingCrown && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-amber-500/50 bg-slate-900 p-6">
-            <div className="mb-3 flex items-center gap-2 text-amber-300">
-              <Crown className="h-6 w-6" />
-              <h3 className="text-lg font-bold">{t.crownTitle}</h3>
-            </div>
-            <p className="mb-5 text-sm text-slate-300">{t.crownDesc}</p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => online.confirmCrown(true)}
-                className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950"
-              >
-                {t.crownConfirm}
-              </button>
-              {online.pendingCrown.normalCapture && (
-                <button
-                  type="button"
-                  onClick={() => online.confirmCrown(false)}
-                  className="flex-1 rounded-xl border border-slate-600 bg-slate-800 px-4 py-2.5 text-sm text-slate-200"
-                >
-                  {t.crownNormalCapture}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={online.cancelCrown}
-                className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-400"
-              >
-                {t.cancel}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+          )}
+        </>
+      }
+    />
   );
 }

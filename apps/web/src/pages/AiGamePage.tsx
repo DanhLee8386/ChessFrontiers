@@ -19,9 +19,22 @@ import {
   Sq,
   toNotation,
 } from '@skillchess/engine';
-import { getSkillMetadata, getSkillsMetadataForPiece } from '@skillchess/skill-data';
-import { Bot, Crown, EyeOff, Flag, Loader2, RotateCcw, Swords, Trophy } from 'lucide-react';
+import { getSkillsMetadataForPiece } from '@skillchess/skill-data';
+import {
+  AlertTriangle,
+  Bot,
+  Crown,
+  EyeOff,
+  Flag,
+  Loader2,
+  RotateCcw,
+  Sparkles,
+  Swords,
+  Trophy,
+} from 'lucide-react';
 import { ChessBoard } from '../components/ChessBoard.js';
+import { MatchLayout } from '../components/MatchLayout.js';
+import { MatchSkillPanel, MatchSkillsModal } from '../components/MatchSkillInspector.js';
 import { PieceSvg } from '../components/PieceSvg.js';
 import { TRANSLATIONS } from '../i18n/translations.js';
 import { useLoadoutStore } from '../stores/loadoutStore.js';
@@ -61,6 +74,7 @@ export function AiGamePage() {
   const [aiThinking, setAiThinking] = useState(false);
   const [pendingPromotion, setPendingPromotion] = useState<Move[] | null>(null);
   const [pendingCrown, setPendingCrown] = useState<{ crown: Move; normal?: Move } | null>(null);
+  const [skillsModalOpen, setSkillsModalOpen] = useState(false);
 
   const workerRef = useRef<Worker | null>(null);
 
@@ -307,61 +321,121 @@ export function AiGamePage() {
   // === LIVE GAME ===
   const view = sanitizeStateForPlayer(state, playerColor);
   const aiColor = opposite(playerColor);
+  const inCheck = !result && isInCheck(state, state.turn);
+
+  // Group history into pairs (White + Black)
+  const movePairs: { moveNum: number; w?: string; b?: string }[] = [];
+  for (let i = 0; i < history.length; i += 2) {
+    movePairs.push({
+      moveNum: i / 2 + 1,
+      w: history[i]?.notation,
+      b: history[i + 1]?.notation,
+    });
+  }
 
   return (
-    <div className="mx-auto max-w-6xl px-3 py-4 sm:px-4">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,580px)_1fr]">
-        <div className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5">
-            <div className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-violet-300" />
-              <span className="text-sm font-bold text-white">
-                AI ({difficulty.toUpperCase()}) — {aiColor === 'w' ? t.whiteShort : t.blackShort}
+    <MatchLayout
+      leftPanel={
+        <MatchSkillPanel
+          state={state}
+          viewerColor={playerColor}
+          opponentInvisibleCount={view.opponentInvisibleCount}
+          labels={{
+            [playerColor]: lang === 'vi' ? 'Bạn' : 'You',
+            [aiColor]: `AI`,
+          }}
+          onOpenCompare={() => setSkillsModalOpen(true)}
+        />
+      }
+      topBar={
+        <div
+          className={`flex h-10 items-center justify-between gap-2 rounded-lg border px-3 ${
+            !result && state.turn === aiColor
+              ? 'border-violet-400/70 bg-violet-500/10'
+              : 'border-slate-800 bg-slate-900/70'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <Bot className="h-4 w-4 shrink-0 text-violet-300" />
+            <span className="truncate text-sm font-bold text-white">
+              AI ({difficulty.toUpperCase()}) — {aiColor === 'w' ? t.whiteShort : t.blackShort}
+            </span>
+            {inCheck && state.turn === aiColor && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-bold text-rose-300">
+                <AlertTriangle className="h-3 w-3" />
+                {t.inCheck}
               </span>
-            </div>
-            {aiThinking && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-300">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                {lang === 'vi' ? 'Đang tính toán...' : 'Thinking...'}
+            )}
+            {view.opponentInvisibleCount > 0 && !result && (
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded bg-violet-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-violet-200"
+                title={t.invisibleAlert}
+              >
+                <EyeOff className="h-3 w-3" />
+                <span className="hidden sm:inline">{t.stealthActiveLabel}</span>
               </span>
             )}
           </div>
-
-          {view.opponentInvisibleCount > 0 && !result && (
-            <div className="flex items-center gap-2 rounded-lg border border-violet-500/40 bg-violet-950/50 px-3 py-2 text-xs font-semibold text-violet-200">
-              <EyeOff className="h-4 w-4 text-violet-300" />
-              {t.invisibleAlert}
-            </div>
+          {aiThinking && (
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-violet-300">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {lang === 'vi' ? 'Đang tính...' : 'Thinking...'}
+            </span>
           )}
-
-          <ChessBoard
-            override={{
-              state: view.state,
-              selectedSq,
-              legalFromSelected,
-              lastMove,
-              flipped: playerColor === 'b',
-              onSelectSquare: handleSelectSquare,
-              alreadySanitized: true,
-            }}
-          />
-
-          <div className="flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5">
-            <span className="text-sm font-bold text-white">
+        </div>
+      }
+      board={
+        <ChessBoard
+          fitParent
+          override={{
+            state: view.state,
+            selectedSq,
+            legalFromSelected,
+            lastMove,
+            flipped: playerColor === 'b',
+            onSelectSquare: handleSelectSquare,
+            alreadySanitized: true,
+          }}
+        />
+      }
+      bottomBar={
+        <div
+          className={`flex h-10 items-center justify-between gap-2 rounded-lg border px-3 ${
+            !result && state.turn === playerColor
+              ? 'border-amber-400/70 bg-amber-500/10'
+              : 'border-slate-800 bg-slate-900/70'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={`h-3 w-3 shrink-0 rounded-full border ${
+                playerColor === 'w'
+                  ? 'border-slate-400 bg-slate-100'
+                  : 'border-slate-400 bg-slate-800'
+              }`}
+            />
+            <span className="truncate text-sm font-bold text-white">
               {lang === 'vi' ? 'Bạn' : 'You'} ({playerColor === 'w' ? t.whiteShort : t.blackShort})
             </span>
-            {!result && state.turn === playerColor && (
-              <span className="text-xs font-bold text-amber-300">{t.turn}</span>
+            {inCheck && state.turn === playerColor && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-bold text-rose-300">
+                <AlertTriangle className="h-3 w-3" />
+                {t.inCheck}
+              </span>
             )}
           </div>
+          {!result && state.turn === playerColor && (
+            <span className="shrink-0 text-xs font-bold text-amber-300">{t.turn}</span>
+          )}
         </div>
-
-        <div className="flex flex-col gap-4">
+      }
+      rightPanel={
+        <>
           {result && (
-            <div className="rounded-2xl border border-amber-400/60 bg-gradient-to-br from-amber-500/20 to-slate-900 p-5">
+            <div className="shrink-0 rounded-xl border border-amber-400/60 bg-gradient-to-br from-amber-500/20 to-slate-900 p-3.5">
               <div className="flex items-center gap-2 text-amber-300">
-                <Trophy className="h-6 w-6" />
-                <h2 className="text-xl font-extrabold">
+                <Trophy className="h-5 w-5 shrink-0" />
+                <h2 className="text-base font-extrabold">
                   {result.winner === 'draw'
                     ? t.resultDraw
                     : result.winner === playerColor
@@ -372,11 +446,11 @@ export function AiGamePage() {
                 </h2>
               </div>
               <p className="mt-1 text-xs uppercase text-slate-300">{result.reason}</p>
-              <div className="mt-4 flex gap-2">
+              <div className="mt-3 flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={startAiMatch}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950"
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   {t.playAgain}
@@ -384,7 +458,7 @@ export function AiGamePage() {
                 <button
                   type="button"
                   onClick={() => setState(null)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-xs text-slate-300"
+                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
                 >
                   {lang === 'vi' ? 'Đổi cài đặt' : 'Change Setup'}
                 </button>
@@ -392,131 +466,139 @@ export function AiGamePage() {
             </div>
           )}
 
-          {!result && (
-            <div className="flex gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <div className="shrink-0 rounded-xl border border-slate-800 bg-slate-900/75 p-2.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={() => setResult({ winner: aiColor, reason: 'resign' })}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-xs font-semibold text-rose-200"
+                onClick={() => setSkillsModalOpen(true)}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 lg:hidden"
               >
-                <Flag className="h-3.5 w-3.5" />
-                {t.resign}
+                <Sparkles className="h-3.5 w-3.5" />
+                {t.viewSkillsBtn}
               </button>
+              {!result && (
+                <button
+                  type="button"
+                  onClick={() => setResult({ winner: aiColor, reason: 'resign' })}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-900/50"
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                  {t.resign}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* History (internal scroll only) */}
+          <div className="flex min-h-[140px] flex-1 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 lg:min-h-0">
+            <h3 className="mb-1.5 shrink-0 text-xs font-bold uppercase tracking-wider text-slate-400">
+              {t.moveHistory}
+            </h3>
+            {movePairs.length === 0 ? (
+              <p className="text-xs text-slate-500">{t.noMovesYet}</p>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto pr-1 font-mono text-xs">
+                {movePairs.map((pair) => (
+                  <div
+                    key={pair.moveNum}
+                    className="grid grid-cols-[2.1rem_1fr_1fr] items-center rounded px-1.5 py-0.5 odd:bg-slate-950/40"
+                  >
+                    <span className="text-slate-500">{pair.moveNum}.</span>
+                    <span className="text-slate-100">{pair.w ?? ''}</span>
+                    <span className="text-slate-300">{pair.b ?? ''}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      }
+      modals={
+        <>
+          <MatchSkillsModal
+            open={skillsModalOpen}
+            onClose={() => setSkillsModalOpen(false)}
+            state={state}
+            viewerColor={playerColor}
+            opponentInvisibleCount={view.opponentInvisibleCount}
+            labels={{
+              [playerColor]: lang === 'vi' ? 'Bạn' : 'You',
+              [aiColor]: `AI (${difficulty.toUpperCase()})`,
+            }}
+          />
+
+          {pendingPromotion && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5">
+                <h3 className="mb-4 text-center text-base font-bold text-amber-200">
+                  {t.promotionTitle}
+                </h3>
+                <div className="grid grid-cols-4 gap-2">
+                  {PROMOS.map((pt) => (
+                    <button
+                      key={pt}
+                      type="button"
+                      onClick={() => {
+                        const chosen = pendingPromotion.find(
+                          (m) => m.kind === 'promotion' && m.promo === pt,
+                        );
+                        if (chosen) applyAndAdvance(state, chosen);
+                      }}
+                      className="flex flex-col items-center rounded-xl border border-slate-700 bg-slate-800 p-3 hover:border-amber-400"
+                    >
+                      <PieceSvg type={pt} color={playerColor} className="h-10 w-10" />
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingPromotion(null)}
+                  className="mt-4 w-full rounded-lg border border-slate-700 py-2 text-xs text-slate-400"
+                >
+                  {t.cancel}
+                </button>
+              </div>
             </div>
           )}
 
-          {/* AI Loadout reveal */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-              AI Loadout
-            </h3>
-            <div className="grid grid-cols-2 gap-1.5">
-              {PIECE_ORDER.map((pt) => {
-                const meta = getSkillMetadata(state.loadouts[aiColor][pt]);
-                return (
-                  <div
-                    key={pt}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-1 text-xs text-slate-200"
+          {pendingCrown && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-2xl border border-amber-500/50 bg-slate-900 p-6">
+                <div className="mb-3 flex items-center gap-2 text-amber-300">
+                  <Crown className="h-6 w-6" />
+                  <h3 className="text-lg font-bold">{t.crownTitle}</h3>
+                </div>
+                <p className="mb-5 text-sm text-slate-300">{t.crownDesc}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => applyAndAdvance(state, pendingCrown.crown)}
+                    className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950"
                   >
-                    <PieceSvg type={pt} color={aiColor} className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{meta?.name[lang] ?? pt}</span>
-                  </div>
-                );
-              })}
+                    {t.crownConfirm}
+                  </button>
+                  {pendingCrown.normal && (
+                    <button
+                      type="button"
+                      onClick={() => applyAndAdvance(state, pendingCrown.normal!)}
+                      className="flex-1 rounded-xl border border-slate-600 bg-slate-800 px-4 py-2.5 text-sm text-slate-200"
+                    >
+                      {t.crownNormalCapture}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPendingCrown(null)}
+                    className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-400"
+                  >
+                    {t.cancel}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-
-          {/* History */}
-          <div className="flex-1 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-              {t.moveHistory}
-            </h3>
-            <div className="max-h-60 overflow-y-auto font-mono text-xs">
-              {history.length === 0 ? (
-                <p className="text-slate-500">{t.noMovesYet}</p>
-              ) : (
-                history.map((h) => (
-                  <div key={h.ply} className="flex gap-2 px-1 py-0.5 odd:bg-slate-950/40">
-                    <span className="w-8 text-slate-500">{h.ply}.</span>
-                    <span className="text-slate-200">{h.notation}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {pendingPromotion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5">
-            <h3 className="mb-4 text-center text-base font-bold text-amber-200">
-              {t.promotionTitle}
-            </h3>
-            <div className="grid grid-cols-4 gap-2">
-              {PROMOS.map((pt) => (
-                <button
-                  key={pt}
-                  type="button"
-                  onClick={() => {
-                    const chosen = pendingPromotion.find(
-                      (m) => m.kind === 'promotion' && m.promo === pt,
-                    );
-                    if (chosen) applyAndAdvance(state, chosen);
-                  }}
-                  className="flex flex-col items-center rounded-xl border border-slate-700 bg-slate-800 p-3 hover:border-amber-400"
-                >
-                  <PieceSvg type={pt} color={playerColor} className="h-10 w-10" />
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setPendingPromotion(null)}
-              className="mt-4 w-full rounded-lg border border-slate-700 py-2 text-xs text-slate-400"
-            >
-              {t.cancel}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {pendingCrown && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-amber-500/50 bg-slate-900 p-6">
-            <div className="mb-3 flex items-center gap-2 text-amber-300">
-              <Crown className="h-6 w-6" />
-              <h3 className="text-lg font-bold">{t.crownTitle}</h3>
-            </div>
-            <p className="mb-5 text-sm text-slate-300">{t.crownDesc}</p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => applyAndAdvance(state, pendingCrown.crown)}
-                className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950"
-              >
-                {t.crownConfirm}
-              </button>
-              {pendingCrown.normal && (
-                <button
-                  type="button"
-                  onClick={() => applyAndAdvance(state, pendingCrown.normal!)}
-                  className="flex-1 rounded-xl border border-slate-600 bg-slate-800 px-4 py-2.5 text-sm text-slate-200"
-                >
-                  {t.crownNormalCapture}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setPendingCrown(null)}
-                className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-400"
-              >
-                {t.cancel}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+          )}
+        </>
+      }
+    />
   );
 }

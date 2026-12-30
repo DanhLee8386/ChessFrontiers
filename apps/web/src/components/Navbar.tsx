@@ -17,8 +17,8 @@ export function Navbar() {
     }`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2.5">
+    <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
+      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-4">
         <Link to="/" className="flex items-center gap-2.5 group">
           <KingAuraLogo size={34} />
           <span className="text-lg font-bold tracking-tight text-amber-200 group-hover:text-amber-100">

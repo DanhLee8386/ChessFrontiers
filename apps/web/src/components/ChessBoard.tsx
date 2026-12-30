@@ -26,9 +26,10 @@ export interface BoardOverrideProps {
 
 interface ChessBoardProps {
   override?: BoardOverrideProps;
+  fitParent?: boolean;
 }
 
-export function ChessBoard({ override }: ChessBoardProps) {
+export function ChessBoard({ override, fitParent = false }: ChessBoardProps) {
   const local = useGameStore();
 
   const state = override ? override.state : local.state;
@@ -70,7 +71,11 @@ export function ChessBoard({ override }: ChessBoardProps) {
   const files = flipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
 
   return (
-    <div className="relative aspect-square w-full max-w-[580px] overflow-hidden rounded-xl border-2 border-slate-700/90 shadow-2xl">
+    <div
+      className={`relative aspect-square overflow-hidden rounded-xl border-2 border-slate-700/90 shadow-2xl ${
+        fitParent ? 'h-full w-full' : 'w-full max-w-[580px]'
+      }`}
+    >
       <div className="grid h-full w-full grid-cols-8 grid-rows-8">
         {ranks.map((rank) =>
           files.map((file) => {
@@ -146,7 +151,7 @@ export function ChessBoard({ override }: ChessBoardProps) {
                   <span className="pointer-events-none absolute inset-1 z-20 rounded-full border-[4px] border-rose-500/80" />
                 )}
                 {isLegalDest && !isSpecialDest && !isCaptureDest && (
-                  <span className="pointer-events-none z-20 h-3.5 w-3.5 rounded-full bg-slate-900/45 ring-2 ring-white/40" />
+                  <span className="pointer-events-none z-20 h-[26%] w-[26%] rounded-full bg-slate-900/45 ring-2 ring-white/40" />
                 )}
 
                 {file === (flipped ? 7 : 0) && (
