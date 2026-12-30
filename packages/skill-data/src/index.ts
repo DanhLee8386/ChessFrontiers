@@ -260,8 +260,8 @@ export const SKILLS_METADATA: SkillMetadata[] = [
       en: 'After losing at least 1 Pawn, Rook, Knight, Bishop, and Queen, the King moves orthogonally, diagonally, and in L-shapes within range 2.',
     },
     tradeoff: {
-      vi: 'Không thể chiếu Vua địch, mất nhập thành, phạm vi tối đa 2 ô.',
-      en: 'Cannot deliver check; loses castling; range capped at 2.',
+      vi: 'Không thể chiếu, mất nhập thành, phạm vi tối đa 2 ô và tạm vô hiệu hóa khả năng khi đang bị chiếu.',
+      en: 'Cannot deliver check; loses castling; range capped at 2; temporarily disabled while in check.',
     },
     since: '1.0.0',
   },
@@ -273,8 +273,8 @@ export const SKILLS_METADATA: SkillMetadata[] = [
     tags: ['defensive', 'zone'],
     name: { vi: 'Lĩnh Vực Quân Vương', en: 'Royal Domain' },
     summary: {
-      vi: 'Quân địch không thể đi vào phạm vi 2 ô xung quanh Vua (nhưng vẫn có thể chiếu từ xa).',
-      en: 'Enemy pieces cannot move within 2 squares of your King (remote checks still apply).',
+      vi: 'Quân địch không thể đi vào phạm vi 1 ô xung quanh Vua (nhưng vẫn có thể chiếu từ xa).',
+      en: 'Enemy pieces cannot move within 1 square of your King (remote checks still apply).',
     },
     tradeoff: { vi: 'Mất quyền nhập thành.', en: 'Cannot castle.' },
     since: '1.0.0',

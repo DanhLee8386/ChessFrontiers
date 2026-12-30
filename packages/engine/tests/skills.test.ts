@@ -259,7 +259,7 @@ describe('12 Custom Skills', () => {
   });
 
   describe('King skills', () => {
-    it('king_awakening: awakens after losing P, R, N, B, Q to move range 2 + L-shape, cannot check', () => {
+    it('king_awakening: awakens after losing P, R, N, B, Q, but is temporarily disabled while in check', () => {
       const base = parseFen('7k/8/8/8/3K4/8/8/8 w - - 0 20', {
         ...DEFAULT_LOADOUT,
         K: 'king_awakening',
@@ -278,19 +278,32 @@ describe('12 Custom Skills', () => {
       expect(targets).toContain(algebraicToSq('f6')); // diag dist 2
       expect(targets).toContain(algebraicToSq('e6')); // L-shape (2,1)
       expect(targets).not.toContain(algebraicToSq('d7')); // dist 3 blocked
+
+      // While in check (Black Rook on d8 checking White King on d4), awakening is temporarily disabled
+      const inCheckAwakened = {
+        ...parseFen('3r3k/8/8/8/3K4/8/8/8 w - - 0 20', {
+          ...DEFAULT_LOADOUT,
+          K: 'king_awakening',
+        }),
+        lostPieces: { w: ['P', 'R', 'N', 'B', 'Q'] as ('P' | 'R' | 'N' | 'B' | 'Q')[], b: [] },
+      };
+      expect(isInCheck(inCheckAwakened, 'w')).toBe(true);
+      const escapeTargets = legalMovesFrom(inCheckAwakened, algebraicToSq('d4')).map((m) => m.to);
+      expect(escapeTargets).toContain(algebraicToSq('e4')); // 1-square escape allowed
+      expect(escapeTargets).not.toContain(algebraicToSq('f4')); // 2-square slide disabled in check
+      expect(escapeTargets).not.toContain(algebraicToSq('e6')); // L-jump disabled in check
     });
 
-    it('king_domain: blocks enemy moves into 2-square Chebyshev radius, allows remote check', () => {
-      // White King on e1 with king_domain; Black Rook on a2 can check on e2? NO — e2 is distance 1 from e1!
-      // Black Rook on a8 can move to e8 (dist 7 -> legal and gives check!)
+    it('king_domain: blocks enemy moves into 1-square Chebyshev radius, allows distance >= 2 and remote check', () => {
+      // White King on e1 with king_domain (radius 1: blocks d1, d2, e2, f2, f1)
       const state = parseFen('r6k/8/8/8/8/8/r7/4K3 b - - 0 1', {
         ...DEFAULT_LOADOUT,
         K: 'king_domain',
       });
-      // Rook on a2 cannot move to c2, d2, e2, f2, g2 (all within Chebyshev distance 2 of e1)
+      // Rook on a2: c2 (dist 2) is ALLOWED, d2/e2/f2 (dist 1) are BLOCKED
       const a2Targets = legalMovesFrom(state, algebraicToSq('a2')).map((m) => m.to);
-      expect(a2Targets).toContain(algebraicToSq('b2')); // dist 3 from e1 -> allowed
-      expect(a2Targets).not.toContain(algebraicToSq('c2')); // dist 2 -> blocked
+      expect(a2Targets).toContain(algebraicToSq('c2')); // dist 2 -> allowed
+      expect(a2Targets).not.toContain(algebraicToSq('d2')); // dist 1 -> blocked
       expect(a2Targets).not.toContain(algebraicToSq('e2')); // dist 1 -> blocked
 
       // Rook on a8 CAN move to e8 to deliver remote check

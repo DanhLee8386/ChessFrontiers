@@ -1,3 +1,4 @@
+import { isInCheck } from '../../attacks.js';
 import { ALL_DIRS, KNIGHT_OFFSETS } from '../../board.js';
 import { Color, GameState, Move, PieceType, SkillDef, Sq } from '../../types.js';
 import { SKILL_BALANCE } from '../balance.js';
@@ -19,7 +20,8 @@ export const kingAwakeningSkill: SkillDef = {
 
   generateMoves({ state, from, piece, helpers }) {
     const moves: Move[] = [];
-    const awakened = isKingAwakened(state, piece.color);
+    // Temporarily disabled while the King is currently in check
+    const awakened = isKingAwakened(state, piece.color) && !isInCheck(state, piece.color);
 
     if (!awakened) {
       const [r0, f0] = helpers.sqToRC(from);
