@@ -9,7 +9,6 @@ import {
   legalMoves,
   legalMovesFrom,
   parseFen,
-  sanitizeStateForPlayer,
   toNotation,
 } from '../src/index.js';
 
@@ -170,29 +169,28 @@ describe('12 Custom Skills', () => {
   });
 
   describe('Knight skills', () => {
-    it('knight_assassin: turns invisible on empty move, masked in fog view, cannot capture Queen', () => {
-      const state = parseFen('4k3/8/3q4/8/4N3/8/8/4K3 w - - 0 1', {
+    it('knight_lancer: leaps (2,0) orthogonally over pieces and (2,1), can check, cannot capture Queen', () => {
+      // White Knight on e4, blocking White Pawn on e5, Black Rook on e6, Black Queen on d6
+      const state = parseFen('4k3/8/3qr3/4P3/4N3/8/8/4K3 w - - 0 1', {
         ...DEFAULT_LOADOUT,
-        N: 'knight_assassin',
+        N: 'knight_lancer',
       });
       const nMoves = legalMovesFrom(state, algebraicToSq('e4'));
-      // Cannot capture Black Queen on d6
+      // Can leap over own Pawn on e5 to capture Black Rook on e6!
+      expect(nMoves.some((m) => m.kind === 'capture' && m.to === algebraicToSq('e6'))).toBe(true);
+      // Can leap orthogonally 2 squares to empty squares c4, g4, e2
+      expect(nMoves.some((m) => m.kind === 'normal' && m.to === algebraicToSq('c4'))).toBe(true);
+      expect(nMoves.some((m) => m.kind === 'normal' && m.to === algebraicToSq('g4'))).toBe(true);
+      expect(nMoves.some((m) => m.kind === 'normal' && m.to === algebraicToSq('e2'))).toBe(true);
+      // Tradeoff: cannot capture Black Queen on d6
       expect(nMoves.some((m) => m.to === algebraicToSq('d6'))).toBe(false);
 
-      // Move to empty square c3 -> becomes invisible
-      const moveToC3 = nMoves.find((m) => m.to === algebraicToSq('c3'))!;
-      const next = applyMove(state, moveToC3);
-      expect(next.board[algebraicToSq('c3')]?.invisible).toBe(true);
-
-      // Sanitized view for Black hides the knight
-      const blackView = sanitizeStateForPlayer(next, 'b');
-      expect(blackView.opponentInvisibleCount).toBe(1);
-      expect(blackView.state.board[algebraicToSq('c3')]).toBeNull();
-
-      // Sanitized view for White still shows own knight
-      const whiteView = sanitizeStateForPlayer(next, 'w');
-      expect(whiteView.opponentInvisibleCount).toBe(0);
-      expect(whiteView.state.board[algebraicToSq('c3')]?.type).toBe('N');
+      // Can deliver check via (2,0) orthogonal leap!
+      const checkState = parseFen('4k3/8/4N3/8/8/8/8/4K3 b - - 0 1', {
+        ...DEFAULT_LOADOUT,
+        N: 'knight_lancer',
+      });
+      expect(isInCheck(checkState, 'b')).toBe(true);
     });
 
     it('knight_leap: leaps (3,1) and (2,1), cannot deliver check or capture King', () => {

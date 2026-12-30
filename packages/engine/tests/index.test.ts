@@ -3,6 +3,6 @@ import { RULESET_VERSION } from '../src/index.js';
 
 describe('@skillchess/engine', () => {
   it('exports RULESET_VERSION', () => {
-    expect(RULESET_VERSION).toBe('1.1.0');
+    expect(RULESET_VERSION).toBe('1.2.0');
   });
 });

@@ -11,7 +11,7 @@ import './bishop/switch.js';
 import './bishop/slip.js';
 
 import './knight/default.js';
-import './knight/assassin.js';
+import './knight/lancer.js';
 import './knight/leap.js';
 
 import './queen/default.js';

@@ -5,7 +5,7 @@ export type SkillId = string;
 export type Loadout = Record<PieceType, SkillId>;
 export type Sq = number; // 0..63 (a1=0, b1=1, ..., h8=63)
 
-export const RULESET_VERSION = '1.1.0';
+export const RULESET_VERSION = '1.2.0';
 
 export const DEFAULT_LOADOUT: Loadout = {
   K: 'king_default',

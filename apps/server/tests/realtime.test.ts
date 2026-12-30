@@ -46,15 +46,15 @@ describe('Realtime Private Room & Authoritative GameRoom', () => {
     return { socket, auth };
   };
 
-  it('plays a private room match, rejects illegal/out-of-turn moves, masks stealth knight, reconnects & resigns', async () => {
+  it('plays a private room match with knight_lancer, rejects illegal/out-of-turn moves, reconnects & resigns', async () => {
     const p1 = await connectClient('Alice');
     const p2 = await connectClient('Bob');
 
     try {
-      // 1. Alice creates private room as White with knight_assassin
+      // 1. Alice creates private room as White with knight_lancer
       const createdP = waitForEvent<RoomCreatedPayload>(p1.socket, 'room.created');
       p1.socket.emit('room.create', {
-        loadout: { ...DEFAULT_LOADOUT, N: 'knight_assassin' },
+        loadout: { ...DEFAULT_LOADOUT, N: 'knight_lancer' },
         preferredColor: 'w',
       });
       const { code } = await createdP;
@@ -69,7 +69,7 @@ describe('Realtime Private Room & Authoritative GameRoom', () => {
       expect(m1.gameId).toBe(m2.gameId);
       expect(m1.color).toBe('w');
       expect(m2.color).toBe('b');
-      expect(m2.loadouts.w.N).toBe('knight_assassin');
+      expect(m2.loadouts.w.N).toBe('knight_lancer');
 
       // 3. Both click Ready -> game.start
       const start1P = waitForEvent<GameStartPayload>(p1.socket, 'game.start');
@@ -98,24 +98,22 @@ describe('Realtime Private Room & Authoritative GameRoom', () => {
       const rej2 = await rejectIllegalP;
       expect(rej2.reason).toBe('ILLEGAL_MOVE');
 
-      // 6. Alice moves knight_assassin g1 -> f3 (empty square => becomes invisible!)
+      // 6. Alice leaps knight_lancer g1 -> g3 (2-square orthogonal jump over g2 pawn!)
       const moved1P = waitForEvent<GameMovedPayload>(p1.socket, 'game.moved');
       const moved2P = waitForEvent<GameMovedPayload>(p2.socket, 'game.moved');
       p1.socket.emit('game.move', {
         gameId: m1.gameId,
-        move: { kind: 'normal', from: algebraicToSq('g1'), to: algebraicToSq('f3') },
+        move: { kind: 'normal', from: algebraicToSq('g1'), to: algebraicToSq('g3') },
         clientSeq: 2,
       });
       const [mv1, mv2] = await Promise.all([moved1P, moved2P]);
 
-      expect(mv1.notation).toBe('Nf3');
+      expect(mv1.notation).toBe('Ng3');
       expect(mv1.ply).toBe(1);
-      // White sees own invisible knight
-      expect((mv1.state as GameState).board[algebraicToSq('f3')]?.type).toBe('N');
-      expect(mv1.opponentInvisibleCount).toBe(0);
-      // Black does NOT see White's invisible knight on f3!
-      expect((mv2.state as GameState).board[algebraicToSq('f3')]).toBeNull();
-      expect(mv2.opponentInvisibleCount).toBe(1);
+      // Both players clearly see the Vanguard Knight on g3 (no hidden state bugs)
+      expect((mv1.state as GameState).board[algebraicToSq('g3')]?.type).toBe('N');
+      expect((mv2.state as GameState).board[algebraicToSq('g3')]?.type).toBe('N');
+      expect(mv2.opponentInvisibleCount).toBe(0);
 
       // 7. Bob disconnects and reconnects with his saved token -> activeGameId restored + game.sync
       p2.socket.disconnect();
@@ -126,8 +124,7 @@ describe('Realtime Private Room & Authoritative GameRoom', () => {
       p2Reconnected.socket.emit('game.sync', { gameId: m1.gameId });
       const synced = await syncP;
       expect(synced.ply).toBe(1);
-      expect(synced.opponentInvisibleCount).toBe(1);
-      expect((synced.state as GameState).board[algebraicToSq('f3')]).toBeNull();
+      expect((synced.state as GameState).board[algebraicToSq('g3')]?.type).toBe('N');
 
       // 8. Bob resigns -> both receive game.over (White wins)
       const over1P = waitForEvent<GameOverPayload>(p1.socket, 'game.over');

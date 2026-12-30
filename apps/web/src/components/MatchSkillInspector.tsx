@@ -8,7 +8,7 @@ import {
   SKILL_BALANCE,
 } from '@skillchess/engine';
 import { getSkillMetadata } from '@skillchess/skill-data';
-import { Columns2, EyeOff, Sparkles, X } from 'lucide-react';
+import { Columns2, Sparkles, X } from 'lucide-react';
 import { TRANSLATIONS } from '../i18n/translations.js';
 import { useSessionStore } from '../stores/sessionStore.js';
 import { PieceSvg } from './PieceSvg.js';
@@ -43,23 +43,15 @@ function getBishopCooldown(state: GameState, color: Color): number {
   return maxCd;
 }
 
-function hasOwnInvisibleKnight(state: GameState, color: Color): boolean {
-  return state.board.some((p) => p && p.color === color && p.type === 'N' && p.invisible);
-}
-
 function SkillRow({
   state,
   color,
   pieceType,
-  viewerColor,
-  opponentInvisibleCount = 0,
   alwaysExpanded = false,
 }: {
   state: GameState;
   color: Color;
   pieceType: PieceType;
-  viewerColor?: Color;
-  opponentInvisibleCount?: number;
   alwaysExpanded?: boolean;
 }) {
   const { lang } = useSessionStore();
@@ -70,7 +62,6 @@ function SkillRow({
 
   if (!meta) return null;
 
-  const isOpponent = viewerColor !== undefined && color !== viewerColor;
   const usedOnce = state.usedOnceSkills[color].includes(skillId);
   const inCheck = isInCheck(state, color);
   const awakened = skillId === 'king_awakening' && isKingAwakened(state, color);
@@ -78,14 +69,6 @@ function SkillRow({
     skillId === 'queen_aura' && state.fullmove <= SKILL_BALANCE.QUEEN_AURA_LOCK_TURNS;
   const turnsLeft = Math.max(0, SKILL_BALANCE.QUEEN_AURA_LOCK_TURNS - state.fullmove + 1);
   const bishopCd = skillId === 'bishop_switch' ? getBishopCooldown(state, color) : 0;
-  const stealthCount =
-    skillId === 'knight_assassin'
-      ? isOpponent
-        ? opponentInvisibleCount
-        : hasOwnInvisibleKnight(state, color)
-          ? 1
-          : 0
-      : 0;
 
   const showDetails = alwaysExpanded || !meta.isDefault || expandedDefault;
 
@@ -151,10 +134,9 @@ function SkillRow({
                 {t.cooldownLabel}: {bishopCd}
               </span>
             )}
-            {skillId === 'knight_assassin' && stealthCount > 0 && (
-              <span className="inline-flex items-center gap-0.5 rounded bg-violet-500/25 px-1.5 py-px text-[10px] font-semibold text-violet-200">
-                <EyeOff className="h-2.5 w-2.5" />
-                {t.stealthActiveLabel}
+            {skillId === 'knight_lancer' && (
+              <span className="rounded bg-violet-500/20 px-1.5 py-px text-[10px] font-semibold text-violet-200">
+                (2,1) + (2,0)
               </span>
             )}
             {lockedQueen && (
@@ -223,7 +205,6 @@ function SkillRow({
 export function MatchSkillPanel({
   state,
   viewerColor,
-  opponentInvisibleCount = 0,
   labels,
   onOpenCompare,
 }: MatchSkillInspectorProps) {
@@ -308,8 +289,6 @@ export function MatchSkillPanel({
             state={state}
             color={activeTab}
             pieceType={pt}
-            viewerColor={viewerColor}
-            opponentInvisibleCount={opponentInvisibleCount}
           />
         ))}
       </div>
@@ -326,7 +305,6 @@ export function MatchSkillsModal({
   onClose,
   state,
   viewerColor,
-  opponentInvisibleCount = 0,
   labels,
 }: MatchSkillInspectorProps & { open: boolean; onClose: () => void }) {
   const { lang } = useSessionStore();
@@ -390,8 +368,6 @@ export function MatchSkillsModal({
                     state={state}
                     color={c}
                     pieceType={pt}
-                    viewerColor={viewerColor}
-                    opponentInvisibleCount={opponentInvisibleCount}
                     alwaysExpanded
                   />
                 ))}

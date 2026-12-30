@@ -50,7 +50,7 @@ export function evaluateState(state: GameState): number {
     }
 
     // Skill-aware modifiers
-    if (p.invisible) val += 35;
+    if (p.type === 'N' && state.loadouts[p.color].N === 'knight_lancer') val += 20;
     if (p.type === 'Q' && state.loadouts[p.color].Q === 'queen_aura') {
       if (state.fullmove <= SKILL_BALANCE.QUEEN_AURA_LOCK_TURNS) {
         val -= 120;
